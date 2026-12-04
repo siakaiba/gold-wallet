@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Gold Investment Wallet V2.9.7</title>
+    <title>Gold Investment Wallet V3.1.1</title>
     
     <link rel="icon" type="image/png" href="https://static.vecteezy.com/system/resources/previews/063/053/951/non_2x/gold-wallet-dollar-icon-3d-glossy-golden-wallet-with-dollar-symbol-and-metallic-shine-for-money-finance-spending-and-online-payment-concepts-png.png">
  
@@ -48,10 +48,6 @@
             background-color: #f3f4f6; 
         }
         .dark .tv-widget-container { background-color: #1f2937; }
-        
-        #passwordArea { display: none; flex-direction: column; align-items: center; margin-top: 20px; }
-        #passInput { background: #1f2937; border: 1px solid #374151; color: white; padding: 8px 12px; border-radius: 8px; outline: none; text-align: center; letter-spacing: 4px; }
-        #passInput:focus { border-color: #ca8a04; }
     </style>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.25/jspdf.plugin.autotable.min.js"></script>
@@ -61,16 +57,30 @@
 </head>
 <body class="bg-gray-100 dark:bg-gray-900 font-sans text-gray-900 dark:text-gray-100 transition-colors duration-300 h-screen flex flex-col">
 
+    <!-- Multi-User Auth / Loading Overlay -->
     <div id="loadingScreen">
-        <h2 id="loaderTitle" class="text-yellow-500 font-bold tracking-widest uppercase text-sm loader-text-pulse">Syncing Wallet Data</h2>
+        <h2 id="loaderTitle" class="text-yellow-500 font-bold tracking-widest uppercase text-sm loader-text-pulse">Gold Investment Wallet</h2>
         <div id="pContainer" class="progress-container">
             <div id="loaderBar" class="progress-bar"></div>
         </div>
-        <div id="passwordArea">
-            <p class="text-gray-400 text-[10px] uppercase mb-2 tracking-widest">Encrypted Access Required</p>
-            <input type="password" id="passInput" placeholder="•••• ••••" oninput="checkPass(this.value)">
-            <p id="passError" class="text-red-500 text-[10px] mt-2 uppercase hidden">Invalid Access Key</p>
+
+        <div id="authArea" class="hidden flex flex-col items-center mt-6 w-80 bg-gray-800/90 p-6 rounded-xl border border-gray-700 shadow-2xl backdrop-blur-md">
+            <p class="text-yellow-400 font-extrabold text-xs uppercase tracking-widest mb-1">Wallet Portal</p>
+            <p class="text-gray-400 text-[10px] mb-4 text-center">Sign in or create a new private gold wallet</p>
+            
+            <div class="w-full flex flex-col gap-3">
+                <input type="email" id="authEmail" placeholder="Email Address" class="w-full bg-gray-900 border border-gray-700 text-white text-xs px-3 py-2.5 rounded-lg outline-none focus:border-yellow-500">
+                <input type="password" id="authPass" placeholder="Password (min. 6 chars)" class="w-full bg-gray-900 border border-gray-700 text-white text-xs px-3 py-2.5 rounded-lg outline-none focus:border-yellow-500">
+            </div>
+
+            <p id="authError" class="text-red-400 text-[10px] mt-2.5 font-medium hidden text-center"></p>
+
+            <div class="w-full flex gap-2 mt-4">
+                <button onclick="handleLogin()" class="flex-1 bg-yellow-600 hover:bg-yellow-500 text-white font-bold py-2.5 rounded-lg text-xs uppercase tracking-wider transition cursor-pointer">Log In</button>
+                <button onclick="handleSignUp()" class="flex-1 bg-gray-700 hover:bg-gray-600 text-white font-bold py-2.5 rounded-lg text-xs uppercase tracking-wider transition cursor-pointer">Create Wallet</button>
+            </div>
         </div>
+
         <p id="loaderSub" class="text-gray-500 text-[10px] mt-4 tracking-tighter uppercase opacity-50">Syncing Market Prices</p>
     </div>
     
@@ -80,7 +90,8 @@
             <div class="flex flex-col">
                 <div class="flex items-center gap-2">
                     <h1 class="text-2xl font-bold uppercase tracking-tight">Gold Investment Wallet</h1>
-                    <span class="text-[10px] font-black bg-yellow-700/50 px-2 py-0.5 rounded shadow-sm self-center mt-1 no-pdf">V2.9.7</span>
+                    <span class="text-[10px] font-black bg-yellow-700/50 px-2 py-0.5 rounded shadow-sm self-center mt-1 no-pdf">V3.1.1</span>
+                    <span id="userBadge" class="text-[10px] font-bold bg-yellow-800/60 px-2.5 py-0.5 rounded-full self-center mt-1 no-pdf hidden"></span>
                 </div>
                <div class="text-[9px] md:text-[11px] flex flex-wrap gap-x-6 gap-y-1 mt-1 opacity-95 uppercase tracking-wider items-center">
                  <p class="text-yellow-100">24K: <span id="display24K" class="text-white font-medium">--</span></p>
@@ -111,8 +122,9 @@
                   <span id="liveClock" class="text-[8px] font-bold text-white opacity-90 tracking-tighter uppercase leading-none">--:--:--</span>
               </div>
  
-               <div class="flex items-center border-l border-yellow-500/30 pl-4 h-9">
-                 <button onclick="downloadPDF()" class="bg-white text-yellow-700 px-4 h-full rounded-lg font-bold shadow-sm hover:bg-yellow-50 transition text-[10px] uppercase tracking-wide no-pdf">Download Report</button>
+               <div class="flex items-center border-l border-yellow-500/30 pl-4 h-9 gap-2">
+                 <button onclick="downloadPDF()" class="bg-white text-yellow-700 px-3 h-full rounded-lg font-bold shadow-sm hover:bg-yellow-50 transition text-[10px] uppercase tracking-wide no-pdf">Download Report</button>
+                 <button onclick="handleLogout()" class="bg-red-800/70 hover:bg-red-700 text-white px-3 h-full rounded-lg font-bold shadow-sm transition text-[10px] uppercase tracking-wide no-pdf">Logout</button>
              </div>
             </div>
         </header>
@@ -131,7 +143,6 @@
                 <div id="targetProgressBar" class="h-full bg-gradient-to-r from-yellow-600 via-yellow-500 to-yellow-400 rounded-full transition-all duration-1000 ease-out shadow-sm" style="width: 0%;"></div>
             </div>
 
-            <!-- Hover Popover showing live Market Value on line hover -->
             <div class="absolute left-1/2 -translate-x-1/2 bottom-1.5 opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 ease-in-out z-30">
                 <div class="bg-gray-900 text-yellow-400 border border-yellow-500/40 text-[10px] font-black uppercase px-3 py-1 rounded-md shadow-xl flex items-center gap-1.5 whitespace-nowrap">
                     <span class="text-gray-400">Current Market Value:</span>
@@ -179,7 +190,6 @@
             <div class="border-l dark:border-gray-700 lg:pl-6 relative overflow-hidden transition-all duration-300" id="livePriceChartContainer">
                 <h2 class="text-sm font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-4 px-6 lg:px-0">Live 24K OZ Market Price</h2>
                 <div id="tradingview_widget" class="tv-widget-container transition-opacity duration-300"></div>
-                <!-- Canvas replacement used strictly during PDF Export -->
                 <div id="pdf_chart_fallback" class="hidden w-full h-[180px]">
                     <canvas id="pdfMarketChart"></canvas>
                 </div>
@@ -222,11 +232,116 @@
           </div>
         </div>
     </div>
+
+    <!-- Firebase Modular Auth SDK -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+        import { 
+            getAuth, 
+            createUserWithEmailAndPassword, 
+            signInWithEmailAndPassword, 
+            signOut, 
+            onAuthStateChanged 
+        } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyCEEnUa1G-GAO8fINczcbnMAooef0LQKVI",
+            authDomain: "samirgoldwallet.firebaseapp.com",
+            databaseURL: "https://samirgoldwallet-default-rtdb.firebaseio.com",
+            projectId: "samirgoldwallet",
+            storageBucket: "samirgoldwallet.firebasestorage.app",
+            messagingSenderId: "549012378905",
+            appId: "1:549012378905:web:b5ed8adaadb191ed74e188",
+            measurementId: "G-60B8GWT03V"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+
+        window.currentUser = null;
+
+        onAuthStateChanged(auth, (user) => {
+            const loadingScreen = document.getElementById('loadingScreen');
+            const authArea = document.getElementById('authArea');
+            const loaderBar = document.getElementById('loaderBar');
+            const pContainer = document.getElementById('pContainer');
+            const loaderTitle = document.getElementById('loaderTitle');
+            const userBadge = document.getElementById('userBadge');
+
+            if (user) {
+                window.currentUser = user;
+                userBadge.innerText = user.email;
+                userBadge.classList.remove('hidden');
+                loadingScreen.style.opacity = '0';
+                loadingScreen.style.visibility = 'hidden';
+                fetchEntries();
+            } else {
+                window.currentUser = null;
+                userBadge.classList.add('hidden');
+                cachedEntries = null;
+                renderTable(null);
+                loaderBar.style.width = '100%';
+                setTimeout(() => {
+                    loaderTitle.classList.remove('loader-text-pulse');
+                    loaderTitle.innerText = "AUTHENTICATION REQUIRED";
+                    pContainer.style.display = "none";
+                    authArea.classList.remove('hidden');
+                    loadingScreen.style.opacity = '1';
+                    loadingScreen.style.visibility = 'visible';
+                }, 600);
+            }
+        });
+
+        window.handleSignUp = async function() {
+            const email = document.getElementById('authEmail').value.trim();
+            const pass = document.getElementById('authPass').value;
+            const errEl = document.getElementById('authError');
+            errEl.classList.add('hidden');
+
+            if (!email || !pass) {
+                errEl.innerText = "Please enter an Email and Password.";
+                errEl.classList.remove('hidden');
+                return;
+            }
+
+            try {
+                await createUserWithEmailAndPassword(auth, email, pass);
+            } catch (err) {
+                errEl.innerText = err.message.replace("Firebase: ", "");
+                errEl.classList.remove('hidden');
+            }
+        };
+
+        window.handleLogin = async function() {
+            const email = document.getElementById('authEmail').value.trim();
+            const pass = document.getElementById('authPass').value;
+            const errEl = document.getElementById('authError');
+            errEl.classList.add('hidden');
+
+            if (!email || !pass) {
+                errEl.innerText = "Please enter your Email and Password.";
+                errEl.classList.remove('hidden');
+                return;
+            }
+
+            try {
+                await signInWithEmailAndPassword(auth, email, pass);
+            } catch (err) {
+                errEl.innerText = err.message.replace("Firebase: ", "");
+                errEl.classList.remove('hidden');
+            }
+        };
+
+        window.handleLogout = async function() {
+            if (confirm("Log out of your Gold Wallet?")) {
+                await signOut(auth);
+            }
+        };
+    </script>
  
     <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
     <script>
         Chart.register(ChartDataLabels);
-        const DB_URL = "https://samirgoldwallet-default-rtdb.firebaseio.com/entries.json";
         const SOURCE_URL = "https://www.livepriceofgold.com/Qatar-gold-price.html";
         const TARGET_MARKET_VALUE_USD = 1000000;
         const GRAMS_PER_OZ = 31.1034768;
@@ -238,13 +353,17 @@
         const GOLD_COLOR = '#ca8a04'; 
         
         let walletChart, barChart, pdfChart, cachedEntries = null, isEditingLocked = false;
+
+        // Per-user isolated database endpoint with authenticated ID token
+        async function getUserDbEndpoint(subPath = "") {
+            if (!window.currentUser) return null;
+            const token = await window.currentUser.getIdToken();
+            const base = `https://samirgoldwallet-default-rtdb.firebaseio.com/users/${window.currentUser.uid}/entries`;
+            return `${base}${subPath}.json?auth=${token}`;
+        }
  
         window.onload = function() {
             const loaderBar = document.getElementById('loaderBar');
-            const passArea = document.getElementById('passwordArea');
-            const loaderTitle = document.getElementById('loaderTitle');
-            const pContainer = document.getElementById('pContainer');
-
             setTimeout(() => { loaderBar.style.width = '100%'; }, 50);
             
             if (localStorage.theme === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
@@ -252,9 +371,9 @@
             }
             document.getElementById('purchaseDate').valueAsDate = new Date();
             
-            initCharts(); loadTradingView(); fetchEntries(); fetchLiveRates(); 
+            initCharts(); loadTradingView(); fetchLiveRates(); 
 
-            // 1. Instantly load cached prices (0ms) so it never hangs on "--"
+            // Instantly load cached prices (0ms)
             const savedPrices = localStorage.getItem('cachedGoldPrices');
             if (savedPrices) {
                 try {
@@ -263,20 +382,12 @@
                 } catch(e) {}
             }
 
-            // 2. Fetch fresh live prices immediately & refresh every 30s
+            // Fetch fresh live prices immediately & refresh every 30s
             fetchGoldFlow();
             setInterval(fetchGoldFlow, 30000); 
             
             startClock();
             startExchangeStream(); 
- 
-            setTimeout(() => {
-                loaderTitle.classList.remove('loader-text-pulse');
-                loaderTitle.innerText = "ACCESS SECURED";
-                pContainer.style.display = "none";
-                passArea.style.display = "flex";
-                document.getElementById('passInput').focus();
-            }, 800);
         };
 
         function startClock() {
@@ -288,26 +399,14 @@
             }, 1000);
         }
 
-        function checkPass(val) {
-            if(val.replace(/\s/g, '') === "siakaiba") {
-                document.getElementById('loadingScreen').style.opacity = '0';
-                document.getElementById('loadingScreen').style.visibility = 'hidden';
-            } else if (val.replace(/\s/g, '').length >= 8) {
-                document.getElementById('passError').classList.remove('hidden');
-            }
-        }
-
         function isMarketOpen() {
             const now = new Date();
             const day = now.getUTCDay(); 
             const hour = now.getUTCHours();
-            
             if (day === 6) return false; 
             if (day === 0 && hour < 22) return false; 
             if (day === 5 && hour >= 21) return false; 
-
             if (hour === 21) return false;
-
             return true;
         }
 
@@ -324,7 +423,6 @@
             }
         }
 
-        // Fetch with strict 3-second timeout so stalled servers never hang
         async function fetchWithTimeout(url, timeoutMs = 3000) {
             const controller = new AbortController();
             const id = setTimeout(() => controller.abort(), timeoutMs);
@@ -343,7 +441,6 @@
             const QAR_PER_USD = 3.64;
 
             try {
-                // Race 3 fast, CORS-open JSON endpoints simultaneously (first to reply wins in ~150ms)
                 const usdPerOz = await Promise.any([
                     fetchWithTimeout('https://api.gold-api.com/price/XAU', 3000)
                         .then(d => { if (!d?.price) throw new Error(); return parseFloat(d.price); }),
@@ -364,7 +461,6 @@
                     return;
                 }
             } catch (e) {
-                // Fallback to parallel proxy scrape only if all 3 direct APIs fail
                 try {
                     const html = await Promise.any([
                         fetchWithTimeout(`https://api.allorigins.win/get?url=${encodeURIComponent(SOURCE_URL)}&ts=${Date.now()}`, 4000)
@@ -411,7 +507,15 @@
         function renderTable(data) { 
             const tb = document.getElementById('goldTable'); 
             tb.innerHTML = ''; 
-            if (!data) { updateStats(0, 0, 0, 0); return; } 
+            if (!data || data.error) {
+                walletChart.data.labels = [];
+                walletChart.data.datasets[0].data = [];
+                walletChart.update('none');
+                barChart.data.datasets[0].data = [0, 0, 0];
+                barChart.update('none');
+                updateStats(0, 0, 0, 0); 
+                return; 
+            } 
             
             const en = Object.keys(data).filter(k => data[k] !== null).map(k => ({ id: k, ...data[k] })); 
             en.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0)); 
@@ -497,6 +601,8 @@
         }
 
         async function saveEdit(id) { 
+            const url = await getUserDbEndpoint(`/${id}`);
+            if (!url) return;
             const r = document.getElementById(`row-${id}`);
             const dateVal = r.querySelector('input[type="date"]').value;
             const purityVal = parseInt(r.querySelector('select').value);
@@ -504,7 +610,7 @@
             const priceVal = parseFloat(r.querySelector('.edit-price').value) || 0;
             const costVal = parseFloat(r.querySelector('.edit-costs').value) || 0;
             const ue = { timestamp: new Date(dateVal).getTime(), dateStr: new Date(dateVal).toLocaleDateString('en-GB'), purity: purityVal, grams: gramVal, unitPrice: priceVal, unitMaking: costVal, totalCost: gramVal * (priceVal + costVal) }; 
-            await fetch(`https://samirgoldwallet-default-rtdb.firebaseio.com/entries/${id}.json`, { method: 'PUT', body: JSON.stringify(ue) }); 
+            await fetch(url, { method: 'PUT', body: JSON.stringify(ue) }); 
             isEditingLocked = false; fetchEntries(); 
         }
 
@@ -608,12 +714,23 @@
         }
 
         function startExchangeStream() { setInterval(() => { if (currentCurrency !== 'QAR') { exchangeRates[currentCurrency] *= (1 + (Math.random() * 0.0001 - 0.00005)); updatePriceDisplay(0); if(cachedEntries && !isEditingLocked) renderTable(cachedEntries); } }, 1000); }
-        async function fetchEntries() { const r = await fetch(DB_URL); const d = await r.json(); cachedEntries = d; renderTable(d); }
+        
+        async function fetchEntries() { 
+            const url = await getUserDbEndpoint();
+            if (!url) return;
+            const r = await fetch(url); 
+            const d = await r.json(); 
+            cachedEntries = d; 
+            renderTable(d); 
+        }
+
         async function addEntry() { 
+            const url = await getUserDbEndpoint();
+            if (!url) return alert("Please sign in to add entries.");
             const rd = document.getElementById('purchaseDate').value, p = parseInt(document.getElementById('purity').value), g = parseFloat(document.getElementById('grams').value) || 0, up = parseFloat(document.getElementById('price').value) || 0, um = parseFloat(document.getElementById('costs').value) || 0; 
             if(!rd || g <= 0) return alert("Fill Date and Grams!"); 
             const e = { timestamp: new Date(rd).getTime(), dateStr: new Date(rd).toLocaleDateString('en-GB'), purity: p, grams: g, unitPrice: up, unitMaking: um, totalCost: g * (up + um) }; 
-            await fetch(DB_URL, { method: 'POST', body: JSON.stringify(e) }); fetchEntries(); 
+            await fetch(url, { method: 'POST', body: JSON.stringify(e) }); fetchEntries(); 
         }
         
         function updateStats(c, g, i, v) { 
@@ -657,7 +774,16 @@
                 "hide_legend": true, "save_image": false, "container_id": "tradingview_widget"
             });
         }
-        async function deleteEntry(id) { if(confirm("Delete?")) { await fetch(`${DB_URL.replace('.json', '')}/${id}.json`, { method: 'DELETE' }); fetchEntries(); } }
+
+        async function deleteEntry(id) { 
+            const url = await getUserDbEndpoint(`/${id}`);
+            if (!url) return;
+            if(confirm("Delete?")) { 
+                await fetch(url, { method: 'DELETE' }); 
+                fetchEntries(); 
+            } 
+        }
+
         function toggleTheme() { 
             document.documentElement.classList.toggle('dark'); 
             localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'; 
@@ -680,7 +806,6 @@
             np.forEach(e => e.style.display = 'none'); 
             if(dk) document.documentElement.classList.remove('dark'); 
 
-            // Save layout states
             const origContainerOverflow = tableContainer.style.overflow;
             const origContainerMaxHeight = tableContainer.style.maxHeight;
             const origWrapperHeight = tableWrapper.style.height;
@@ -688,7 +813,6 @@
             const origDbOverflow = db.style.overflow;
             const origDbHeight = db.style.height;
 
-            // Expand table to display ALL purchase history lines completely
             tableContainer.style.overflow = 'visible';
             tableContainer.style.maxHeight = 'none';
             tableWrapper.style.height = 'auto';
@@ -711,7 +835,6 @@
             } catch (err) {
                 console.error(err);
             } finally { 
-                // Revert dashboard styling immediately back to scrollable view
                 tableContainer.style.overflow = origContainerOverflow;
                 tableContainer.style.maxHeight = origContainerMaxHeight;
                 tableWrapper.style.height = origWrapperHeight;
