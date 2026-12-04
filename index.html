@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Gold Investment Wallet V2.9.6</title>
+    <title>Gold Investment Wallet V2.9.7</title>
     
     <link rel="icon" type="image/png" href="https://static.vecteezy.com/system/resources/previews/063/053/951/non_2x/gold-wallet-dollar-icon-3d-glossy-golden-wallet-with-dollar-symbol-and-metallic-shine-for-money-finance-spending-and-online-payment-concepts-png.png">
  
@@ -31,7 +31,7 @@
         .loader-text-pulse { animation: pulse-gold-text 2s infinite; }
         @keyframes pulse-gold-text { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.6; transform: scale(0.98); } }
         .progress-container { width: 240px; height: 4px; background: #374151; border-radius: 10px; margin-top: 20px; overflow: hidden; }
-        .progress-bar { height: 100%; background: linear-gradient(90deg, #ca8a04, #facc15); width: 0%; transition: width 4s linear; }
+        .progress-bar { height: 100%; background: linear-gradient(90deg, #ca8a04, #facc15); width: 0%; transition: width 0.8s ease-out; }
         
         @keyframes live-flash {
             0%, 100% { opacity: 1; transform: scale(1); }
@@ -80,7 +80,7 @@
             <div class="flex flex-col">
                 <div class="flex items-center gap-2">
                     <h1 class="text-2xl font-bold uppercase tracking-tight">Gold Investment Wallet</h1>
-                    <span class="text-[10px] font-black bg-yellow-700/50 px-2 py-0.5 rounded shadow-sm self-center mt-1 no-pdf">V2.9.6</span>
+                    <span class="text-[10px] font-black bg-yellow-700/50 px-2 py-0.5 rounded shadow-sm self-center mt-1 no-pdf">V2.9.7</span>
                 </div>
                <div class="text-[9px] md:text-[11px] flex flex-wrap gap-x-6 gap-y-1 mt-1 opacity-95 uppercase tracking-wider items-center">
                  <p class="text-yellow-100">24K: <span id="display24K" class="text-white font-medium">--</span></p>
@@ -253,8 +253,19 @@
             document.getElementById('purchaseDate').valueAsDate = new Date();
             
             initCharts(); loadTradingView(); fetchEntries(); fetchLiveRates(); 
+
+            // 1. Instantly load cached prices (0ms) so it never hangs on "--"
+            const savedPrices = localStorage.getItem('cachedGoldPrices');
+            if (savedPrices) {
+                try {
+                    currentPrices = JSON.parse(savedPrices);
+                    updatePriceUI(false);
+                } catch(e) {}
+            }
+
+            // 2. Fetch fresh live prices immediately & refresh every 30s
             fetchGoldFlow();
-            setInterval(fetchGoldFlow, 1000); 
+            setInterval(fetchGoldFlow, 30000); 
             
             startClock();
             startExchangeStream(); 
@@ -265,7 +276,7 @@
                 pContainer.style.display = "none";
                 passArea.style.display = "flex";
                 document.getElementById('passInput').focus();
-            }, 4000);
+            }, 800);
         };
 
         function startClock() {
@@ -313,17 +324,55 @@
             }
         }
 
-        async function fetchGoldFlow() {
+        // Fetch with strict 3-second timeout so stalled servers never hang
+        async function fetchWithTimeout(url, timeoutMs = 3000) {
+            const controller = new AbortController();
+            const id = setTimeout(() => controller.abort(), timeoutMs);
             try {
-                const response = await fetch(`https://api.allorigins.win/get?url=${encodeURIComponent(SOURCE_URL)}&ts=${Date.now()}`);
-                const data = await response.json();
-                if (data.contents && parseMarketHTML(data.contents)) return;
-            } catch(e) {
+                const res = await fetch(url, { signal: controller.signal, cache: 'no-store' });
+                clearTimeout(id);
+                if (!res.ok) throw new Error('HTTP error');
+                return await res.json();
+            } catch (err) {
+                clearTimeout(id);
+                throw err;
+            }
+        }
+
+        async function fetchGoldFlow() {
+            const QAR_PER_USD = 3.64;
+
+            try {
+                // Race 3 fast, CORS-open JSON endpoints simultaneously (first to reply wins in ~150ms)
+                const usdPerOz = await Promise.any([
+                    fetchWithTimeout('https://api.gold-api.com/price/XAU', 3000)
+                        .then(d => { if (!d?.price) throw new Error(); return parseFloat(d.price); }),
+
+                    fetchWithTimeout('https://api.coinbase.com/v2/prices/PAXG-USD/spot', 3000)
+                        .then(d => { if (!d?.data?.amount) throw new Error(); return parseFloat(d.data.amount); }),
+
+                    fetchWithTimeout('https://data-asg.goldprice.org/dbXRates/USD', 3000)
+                        .then(d => { if (!d?.items?.[0]?.xauPrice) throw new Error(); return parseFloat(d.items[0].xauPrice); })
+                ]);
+
+                if (usdPerOz > 500) {
+                    const qar24k = (usdPerOz * QAR_PER_USD) / GRAMS_PER_OZ;
+                    currentPrices.k24 = +qar24k.toFixed(2);
+                    currentPrices.k22 = +(qar24k * (22 / 24)).toFixed(2);
+                    currentPrices.k21 = +(qar24k * (21 / 24)).toFixed(2);
+                    updatePriceUI(true);
+                    return;
+                }
+            } catch (e) {
+                // Fallback to parallel proxy scrape only if all 3 direct APIs fail
                 try {
-                    const response = await fetch(`https://corsproxy.io/?${encodeURIComponent(SOURCE_URL)}`);
-                    const html = await response.text();
-                    if (html && parseMarketHTML(html)) return;
-                } catch(err) {}
+                    const html = await Promise.any([
+                        fetchWithTimeout(`https://api.allorigins.win/get?url=${encodeURIComponent(SOURCE_URL)}&ts=${Date.now()}`, 4000)
+                            .then(d => { if (!d.contents) throw new Error(); return d.contents; }),
+                        fetch(`https://corsproxy.io/?${encodeURIComponent(SOURCE_URL)}`).then(r => r.text())
+                    ]);
+                    if (html) parseMarketHTML(html);
+                } catch (err) {}
             }
         }
 
@@ -341,7 +390,7 @@
             if (dataFound) {
                 if (currentPrices.k22 === 0) currentPrices.k22 = +(currentPrices.k24 * 0.9166).toFixed(2);
                 if (currentPrices.k21 === 0) currentPrices.k21 = +(currentPrices.k24 * 0.875).toFixed(2);
-                updatePriceUI();
+                updatePriceUI(true);
                 return true;
             }
             return false;
@@ -349,7 +398,10 @@
 
         function extractPrice(str) { const match = str.match(/(\d{3}[\.,]\d{2})/); return match ? parseFloat(match[0].replace(',', '.')) : 0; }
 
-        function updatePriceUI() {
+        function updatePriceUI(saveCache = true) {
+            if (saveCache && currentPrices.k24 > 0) {
+                localStorage.setItem('cachedGoldPrices', JSON.stringify(currentPrices));
+            }
             const diff = lastKnownPrice === 0 ? 0 : currentPrices.k24 - lastKnownPrice;
             lastKnownPrice = currentPrices.k24;
             updatePriceDisplay(diff);
